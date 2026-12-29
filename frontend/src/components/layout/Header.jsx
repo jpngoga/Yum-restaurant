@@ -1,19 +1,8 @@
-
-import {
-  Menu,
-  Search,
-  Bell,
-  ChevronRight,
-} from "lucide-react";
+import { Menu, Search, Bell, ChevronRight } from "lucide-react";
 
 import "./Header.css";
 
-function Header({
-  activePage,
-  onMenuClick,
-  onProfileClick,
-  currentUser,
-}) {
+function Header({ activePage, onMenuClick, onProfileClick, currentUser }) {
   const initials = currentUser
     ? (
         currentUser.first_name?.[0] ||
@@ -35,7 +24,7 @@ function Header({
 
         <div className="header-heading">
           <div className="header-breadcrumb">
-            <span>Restobit</span>
+            <span>Yumresto</span>
             <ChevronRight size={14} />
             <strong>{activePage}</strong>
           </div>
@@ -55,10 +44,7 @@ function Header({
           <span>⌘ K</span>
         </div>
 
-        <button
-          className="header-notification"
-          aria-label="Notifications"
-        >
+        <button className="header-notification" aria-label="Notifications">
           <Bell size={20} />
           <span className="notification-dot"></span>
         </button>

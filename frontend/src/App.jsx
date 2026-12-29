@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 
 import Sidebar from "./components/layout/Sidebar";
@@ -82,7 +81,7 @@ function App() {
         />
 
         {activePage === "Dashboard" && (
-          <Dashboard onNavigate={handleNavigate} />
+          <Dashboard onNavigate={handleNavigate} currentUser={currentUser} />
         )}
 
         {activePage === "Orders" && <Orders />}

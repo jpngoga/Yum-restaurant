@@ -1,8 +1,13 @@
-
-const API_BASE_URL = "http://127.0.0.1:8001/api/";
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000/api/";
 
 export async function apiRequest(endpoint, options = {}) {
-  const token = localStorage.getItem("token");
+  // Check common local storage keys for auth tokens
+  const token =
+    localStorage.getItem("token") ||
+    localStorage.getItem("auth_token") ||
+    localStorage.getItem("accessToken") ||
+    localStorage.getItem("jwt_token");
 
   const cleanEndpoint = endpoint.replace(/^\/+/, "");
 
@@ -29,14 +34,22 @@ export async function apiRequest(endpoint, options = {}) {
   return data;
 }
 
-export function loginUser(usernameOrEmail, password) {
-  return apiRequest("auth/login/", {
+export async function loginUser(usernameOrEmail, password) {
+  const data = await apiRequest("auth/login/", {
     method: "POST",
     body: JSON.stringify({
       username_or_email: usernameOrEmail,
       password,
     }),
   });
+
+  // Automatically store token on successful login
+  const token = data.token || data.key || data.access;
+  if (token) {
+    localStorage.setItem("token", token);
+  }
+
+  return data;
 }
 
 export function registerCustomer(formData) {
@@ -44,4 +57,11 @@ export function registerCustomer(formData) {
     method: "POST",
     body: JSON.stringify(formData),
   });
+}
+
+export function logoutUser() {
+  localStorage.removeItem("token");
+  localStorage.removeItem("auth_token");
+  localStorage.removeItem("accessToken");
+  localStorage.removeItem("jwt_token");
 }

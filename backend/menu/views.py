@@ -13,6 +13,11 @@ from pathlib import PurePosixPath
 
 from django.core.files.base import ContentFile
 from rest_framework import status, viewsets
+from rest_framework.authentication import (
+    BasicAuthentication,
+    SessionAuthentication,
+    TokenAuthentication,
+)
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -23,23 +28,14 @@ from .serializers import CategorySerializer, MenuItemSerializer
 class CategoryViewSet(viewsets.ModelViewSet):
     queryset = Category.objects.all()
     serializer_class = CategorySerializer
+    authentication_classes = [TokenAuthentication, SessionAuthentication, BasicAuthentication]
     permission_classes = [IsAuthenticatedOrReadOnly]
 
 
 class MenuItemViewSet(viewsets.ModelViewSet):
     queryset = MenuItem.objects.select_related("category").all()
     serializer_class = MenuItemSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
-
-class CategoryViewSet(viewsets.ModelViewSet):
-    queryset = Category.objects.all()
-    serializer_class = CategorySerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
-
-
-class MenuItemViewSet(viewsets.ModelViewSet):
-    queryset = MenuItem.objects.select_related("category").all()
-    serializer_class = MenuItemSerializer
+    authentication_classes = [TokenAuthentication, SessionAuthentication, BasicAuthentication]
     permission_classes = [IsAuthenticatedOrReadOnly]
 
 

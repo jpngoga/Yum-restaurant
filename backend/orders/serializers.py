@@ -1,7 +1,7 @@
 
 from django.db import transaction
 from rest_framework import serializers
-
+from accounts.models import Customer
 from .models import Order, OrderItem
 
 
@@ -34,12 +34,25 @@ class OrderSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             "id",
-            "customer",
             "status",
             "total_amount",
             "created_at",
         ]
 
+    customer = serializers.PrimaryKeyRelatedField(
+        queryset=Customer.objects.all(),
+        required=False,
+    )
+    def validate(self, attrs):
+        request = self.context.get("request")
+
+        if request and (request.user.is_staff or request.user.is_superuser):
+            if not attrs.get("customer"):
+                raise serializers.ValidationError({
+                    "customer": "Staff must select a customer for the order."
+                })
+
+        return attrs
     def validate_items(self, value):
         if not value:
             raise serializers.ValidationError(
@@ -57,14 +70,7 @@ class OrderSerializer(serializers.ModelSerializer):
     @transaction.atomic
     def create(self, validated_data):
         items_data = validated_data.pop("items")
-        request = self.context["request"]
-
-        try:
-            customer = request.user.customer_profile
-        except Exception:
-            raise serializers.ValidationError(
-                "Your account does not have a customer profile."
-            )
+        customer = validated_data.pop("customer")
 
         order = Order.objects.create(customer=customer)
 
@@ -73,8 +79,8 @@ class OrderSerializer(serializers.ModelSerializer):
         for item_data in items_data:
             menu_item = item_data["menu_item"]
             quantity = item_data["quantity"]
-
             unit_price = menu_item.price
+
             total += unit_price * quantity
 
             OrderItem.objects.create(

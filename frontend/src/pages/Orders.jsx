@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from "react";
 import {
   Plus,
@@ -27,6 +26,11 @@ function Orders() {
   const [modalOpen, setModalOpen] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [customers, setCustomers] = useState([]);
+  const [selectedCustomer, setSelectedCustomer] = useState("");
+
+  const currentUser = JSON.parse(localStorage.getItem("user") || "null");
+  const isAdmin = currentUser?.role === "ADMIN";
 
   const formatMoney = (amount) =>
     new Intl.NumberFormat("en-RW", {
@@ -35,91 +39,114 @@ function Orders() {
       maximumFractionDigits: 0,
     }).format(Number(amount || 0));
 
- const loadMenuItems = async () => {
-  try {
-    const menuData = await apiRequest("menu/");
+  const loadCustomers = async () => {
+    try {
+      const data = await apiRequest("customers/");
+      const customerList = Array.isArray(data) ? data : data.results || [];
+      setCustomers(customerList);
+    } catch (err) {
+      setError(err.message || "Could not load customers.");
+    }
+  };
 
-    const items = Array.isArray(menuData)
-      ? menuData
-      : menuData.results || [];
+  const loadMenuItems = async () => {
+    try {
+      const data = await apiRequest("menu/");
+      const items = Array.isArray(data) ? data : data.results || [];
+      setMenuItems(items);
+    } catch (err) {
+      setError(err.message || "Could not load menu items.");
+    }
+  };
 
-    setMenuItems(items.filter((item) => item.is_available === true));
-  } catch (err) {
-    setError(err.message || "Could not load menu items.");
-  }
-};
+  const openOrderModal = async () => {
+    setError("");
+    setMessage("");
+    setSearch("");
+    setSelectedCustomer("");
+    setModalOpen(true);
 
-const loadOrders = async () => {
-  setLoading(true);
+    if (isAdmin) {
+      await Promise.all([loadMenuItems(), loadCustomers()]);
+    } else {
+      await loadMenuItems();
+    }
+  };
+  const loadOrders = async () => {
+    setLoading(true);
+    try {
+      const orderData = await apiRequest("orders/");
+      const savedOrders = Array.isArray(orderData)
+        ? orderData
+        : orderData.results || [];
+      setOrders(savedOrders);
+    } catch (err) {
+      setError(err.message || "Could not load orders.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
-  try {
-    const orderData = await apiRequest("orders/");
+  const loadData = async () => {
+    await Promise.all([loadMenuItems(), loadOrders()]);
+  };
 
-    const savedOrders = Array.isArray(orderData)
-      ? orderData
-      : orderData.results || [];
-
-    setOrders(savedOrders);
-  } catch (err) {
-    setError(err.message || "Could not load orders.");
-  } finally {
-    setLoading(false);
-  }
-};
-
-const loadData = async () => {
-  await Promise.all([loadMenuItems(), loadOrders()]);
-};
-
-useEffect(() => {
-  loadData();
-}, []);
+  useEffect(() => {
+    loadData();
+  }, []);
 
   const filteredMenu = useMemo(() => {
     return menuItems.filter((item) =>
-      item.name.toLowerCase().includes(search.toLowerCase())
+      item.name?.toLowerCase().includes(search.toLowerCase()),
     );
   }, [menuItems, search]);
 
   const addToCart = (item) => {
     setCart((currentCart) => {
-      const existing = currentCart.find(
-        (cartItem) => cartItem.id === item.id
+      const existingIndex = currentCart.findIndex(
+        (cartItem) => cartItem.id === item.id,
       );
 
-      if (existing) {
-        return currentCart.map((cartItem) =>
-          cartItem.id === item.id
+      if (existingIndex > -1) {
+        return currentCart.map((cartItem, idx) =>
+          idx === existingIndex
             ? { ...cartItem, quantity: cartItem.quantity + 1 }
-            : cartItem
+            : cartItem,
         );
       }
 
-      return [...currentCart, { ...item, quantity: 1 }];
+      const cartItemId = `${item.id}-${Date.now()}`;
+
+      return [...currentCart, { ...item, cartItemId, quantity: 1 }];
     });
 
     setError("");
     setMessage("");
   };
 
-  const changeQuantity = (id, amount) => {
+  const changeQuantity = (cartItemId, amount) => {
     setCart((currentCart) =>
       currentCart
         .map((item) =>
-          item.id === id
+          item.cartItemId === cartItemId
             ? { ...item, quantity: item.quantity + amount }
-            : item
+            : item,
         )
-        .filter((item) => item.quantity > 0)
+        .filter((item) => item.quantity > 0),
     );
   };
 
+  const calculateCartItemTotal = (item) =>
+    Number(item.price || 0) * item.quantity;
+
   const cartTotal = cart.reduce(
-    (total, item) => total + Number(item.price) * item.quantity,
-    0
+    (total, item) => total + calculateCartItemTotal(item),
+    0,
   );
 
-  const placeOrder = async () => {
+  const placeOrder = async (e) => {
+    if (e) e.preventDefault();
+
     if (cart.length === 0) {
       setError("Please add at least one meal to your order.");
       return;
@@ -130,21 +157,31 @@ useEffect(() => {
     setMessage("");
 
     try {
+      if (isAdmin && !selectedCustomer) {
+        setError("Please select a customer before placing the order.");
+        setSubmitting(false);
+        return;
+      }
+
+      const payload = {
+        ...(isAdmin && { customer: Number(selectedCustomer) }),
+        items: cart.map((item) => ({
+          menu_item: item.id,
+          quantity: item.quantity,
+        })),
+      };
+
       const result = await apiRequest("orders/", {
         method: "POST",
-        body: JSON.stringify({
-          items: cart.map((item) => ({
-            menu_item: item.id,
-            quantity: item.quantity,
-          })),
-        }),
+        body: JSON.stringify(payload),
       });
 
       setOrders((currentOrders) => [result, ...currentOrders]);
       setCart([]);
       setModalOpen(false);
-      setMessage(`Order #${result.id} placed successfully!`);
+      setMessage(`Order #${result.id || "new"} placed successfully!`);
     } catch (err) {
+      console.error("Error submitting order:", err);
       setError(err.message || "Unable to place your order.");
     } finally {
       setSubmitting(false);
@@ -157,32 +194,25 @@ useEffect(() => {
         ? orderItem.menu_item.id
         : orderItem.menu_item;
 
-    const menuItem = menuItems.find(
-      (item) => item.id === menuItemId
-    );
-
+    const menuItem = menuItems.find((item) => item.id === menuItemId);
     return menuItem?.name || `Menu item #${menuItemId}`;
   };
 
   const stats = [
-    {
-      title: "Total Orders",
-      value: orders.length,
-      icon: ShoppingBag,
-    },
+    { title: "Total Orders", value: orders.length, icon: ShoppingBag },
     {
       title: "Pending",
-      value: orders.filter((order) => order.status === "PENDING").length,
+      value: orders.filter((o) => o.status === "PENDING").length,
       icon: Clock,
     },
     {
       title: "Completed",
-      value: orders.filter((order) => order.status === "COMPLETED").length,
+      value: orders.filter((o) => o.status === "COMPLETED").length,
       icon: CheckCircle2,
     },
     {
       title: "Cancelled",
-      value: orders.filter((order) => order.status === "CANCELLED").length,
+      value: orders.filter((o) => o.status === "CANCELLED").length,
       icon: XCircle,
     },
   ];
@@ -196,14 +226,9 @@ useEffect(() => {
         </div>
 
         <button
+          type="button"
           className="orders-new-button"
-           onClick={() => {
-            setModalOpen(true);
-            setError("");
-            setMessage("");
-            setSearch("");
-            loadMenuItems();
-      }}
+          onClick={openOrderModal}
         >
           <Plus size={18} />
           Create Order
@@ -211,12 +236,36 @@ useEffect(() => {
       </div>
 
       {error && <p className="orders-message error">{error}</p>}
+      {isAdmin && (
+        <div className="orders-customer-select">
+          <label htmlFor="order-customer">Select Customer</label>
+          <select
+            id="order-customer"
+            value={selectedCustomer}
+            onChange={(event) => setSelectedCustomer(event.target.value)}
+            required
+          >
+            <option value="">Choose a customer...</option>
+            {customers.map((customer) => (
+              <option key={customer.id} value={customer.id}>
+                {[customer.first_name, customer.last_name]
+                  .filter(Boolean)
+                  .join(" ") || customer.username}
+                {customer.email ? ` (${customer.email})` : ""}
+              </option>
+            ))}
+          </select>
+
+          {customers.length === 0 && (
+            <p>No customers found. Register a customer account first.</p>
+          )}
+        </div>
+      )}
       {message && <p className="orders-message success">{message}</p>}
 
       <section className="orders-stat-grid">
         {stats.map((stat) => {
           const Icon = stat.icon;
-
           return (
             <article className="orders-stat-card" key={stat.title}>
               <div className="orders-stat-icon">
@@ -255,9 +304,7 @@ useEffect(() => {
           <div className="orders-empty">
             <ShoppingBag size={38} />
             <h3>No orders yet</h3>
-            <p>
-              Click Create Order to choose meals from your restaurant menu.
-            </p>
+            <p>Click Create Order to choose meals from your menu.</p>
           </div>
         ) : (
           <div className="orders-table-wrap">
@@ -274,17 +321,23 @@ useEffect(() => {
 
               <tbody>
                 {orders
-                  .filter((order) =>
-                    String(order.id).includes(search) ||
-                    order.status.toLowerCase().includes(search.toLowerCase())
+                  .filter(
+                    (order) =>
+                      String(order.id).includes(search) ||
+                      order.status.toLowerCase().includes(search.toLowerCase()),
                   )
                   .map((order) => (
                     <tr key={order.id}>
                       <td>#{order.id}</td>
                       <td>
                         {order.items?.map((item) => (
-                          <div key={item.id}>
-                            {getOrderItemName(item)} × {item.quantity}
+                          <div
+                            key={item.id || item.menu_item}
+                            style={{ marginBottom: "6px" }}
+                          >
+                            <strong>
+                              {getOrderItemName(item)} × {item.quantity}
+                            </strong>
                           </div>
                         ))}
                       </td>
@@ -321,10 +374,13 @@ useEffect(() => {
             <div className="orders-modal-heading">
               <div>
                 <h2>Create New Order</h2>
-                <p>Select meals and add them to your order.</p>
+                <p>
+                  Select meals from your menu list to place an order instantly.
+                </p>
               </div>
 
               <button
+                type="button"
                 className="orders-close-button"
                 onClick={() => setModalOpen(false)}
                 aria-label="Close order form"
@@ -338,7 +394,7 @@ useEffect(() => {
             <div className="orders-modal-search">
               <Search size={17} />
               <input
-                placeholder="Search available meals..."
+                placeholder="Search menu meals..."
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
@@ -360,7 +416,7 @@ useEffect(() => {
                     <p>{item.category_name || "Restaurant meal"}</p>
                     <strong>{formatMoney(item.price)}</strong>
 
-                    <button onClick={() => addToCart(item)}>
+                    <button type="button" onClick={() => addToCart(item)}>
                       <Plus size={15} /> Add to order
                     </button>
                   </div>
@@ -369,7 +425,7 @@ useEffect(() => {
 
               {filteredMenu.length === 0 && (
                 <p className="orders-no-menu">
-                  No available meals found. Import meals into your menu first.
+                  No meals found. Add items in Menu Management first.
                 </p>
               )}
             </div>
@@ -386,45 +442,71 @@ useEffect(() => {
               ) : (
                 <>
                   {cart.map((item) => (
-                    <div className="orders-cart-row" key={item.id}>
-                      <div>
-                        <strong>{item.name}</strong>
-                        <p>{formatMoney(item.price)} each</p>
+                    <div
+                      className="orders-cart-row"
+                      key={item.cartItemId}
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "8px",
+                        borderBottom: "1px solid #eee",
+                        paddingBottom: "10px",
+                        marginBottom: "10px",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          width: "100%",
+                        }}
+                      >
+                        <div>
+                          <strong>{item.name}</strong>
+                          <p>{formatMoney(item.price)} base</p>
+                        </div>
+
+                        <div className="orders-quantity">
+                          <button
+                            type="button"
+                            onClick={() => changeQuantity(item.cartItemId, -1)}
+                            aria-label="Decrease quantity"
+                          >
+                            <Minus size={14} />
+                          </button>
+
+                          <span>{item.quantity}</span>
+
+                          <button
+                            type="button"
+                            onClick={() => changeQuantity(item.cartItemId, 1)}
+                            aria-label="Increase quantity"
+                          >
+                            <Plus size={14} />
+                          </button>
+
+                          <button
+                            type="button"
+                            className="orders-remove"
+                            onClick={() =>
+                              setCart((current) =>
+                                current.filter(
+                                  (entry) =>
+                                    entry.cartItemId !== item.cartItemId,
+                                ),
+                              )
+                            }
+                            aria-label="Remove item"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+
+                        <strong>
+                          {formatMoney(calculateCartItemTotal(item))}
+                        </strong>
                       </div>
-
-                      <div className="orders-quantity">
-                        <button
-                          onClick={() => changeQuantity(item.id, -1)}
-                          aria-label={`Decrease ${item.name} quantity`}
-                        >
-                          <Minus size={14} />
-                        </button>
-
-                        <span>{item.quantity}</span>
-
-                        <button
-                          onClick={() => changeQuantity(item.id, 1)}
-                          aria-label={`Increase ${item.name} quantity`}
-                        >
-                          <Plus size={14} />
-                        </button>
-
-                        <button
-                          className="orders-remove"
-                          onClick={() =>
-                            setCart((current) =>
-                              current.filter((entry) => entry.id !== item.id)
-                            )
-                          }
-                          aria-label={`Remove ${item.name}`}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-
-                      <strong>
-                        {formatMoney(Number(item.price) * item.quantity)}
-                      </strong>
                     </div>
                   ))}
 
@@ -437,6 +519,7 @@ useEffect(() => {
             </div>
 
             <button
+              type="button"
               className="orders-place-button"
               onClick={placeOrder}
               disabled={submitting || cart.length === 0}

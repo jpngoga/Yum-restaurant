@@ -1,7 +1,7 @@
 from rest_framework import viewsets, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.authtoken.models import Token
 
 from .models import Customer
@@ -81,8 +81,10 @@ class LoginView(APIView):
             serializer.errors,
             status=status.HTTP_400_BAD_REQUEST
         )
-
-
 class CustomerViewSet(viewsets.ModelViewSet):
-    queryset = Customer.objects.select_related("user").all()
+    queryset = Customer.objects.select_related("user").filter(
+        user__is_staff=False,
+        user__is_superuser=False,
+    )
     serializer_class = CustomerSerializer
+    permission_classes = [IsAdminUser]

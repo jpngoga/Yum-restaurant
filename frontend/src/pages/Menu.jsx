@@ -14,7 +14,6 @@ import { apiRequest } from "../services/api";
 import "./Menu.css";
 
 const MEAL_API = "https://www.themealdb.com/api/json/v1/1";
-const BACKEND_API = "http://127.0.0.1:8001/api";
 
 function Menu() {
   const [meals, setMeals] = useState([]);
@@ -91,66 +90,23 @@ function Menu() {
       return;
     }
 
-   setAdding(meal.idMeal);
-setError("");
-setMessage("");
-
-try {
-  const result = await apiRequest("menu/import-meal/", {
-    method: "POST",
-    body: JSON.stringify({
-      meal_id: meal.idMeal,
-      price,
-    }),
-  });
-
-  setMessage(
-    result.message || `${meal.strMeal} added to your menu.`
-  );
-
-  await loadSavedMeals();
-} catch (err) {
-  setError(err.message || "Could not add this dish.");
-} finally {
-  setAdding(null);
-}
-
-    if (!token) {
-      setError("Please log in before adding dishes to your menu.");
-      return;
-    }
-
     setAdding(meal.idMeal);
     setError("");
     setMessage("");
 
     try {
-      const response = await fetch(
-        `${BACKEND_API}/menu/import-meal/`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Token ${token}`,
-          },
-          body: JSON.stringify({
-            meal_id: meal.idMeal,
-            price,
-          }),
-        }
+      const result = await apiRequest("menu/import-meal/", {
+        method: "POST",
+        body: JSON.stringify({
+          meal_id: meal.idMeal,
+          price,
+        }),
+      });
+
+      setMessage(
+        result.message || `${meal.strMeal} added to your menu.`
       );
 
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          result.error || result.detail || "Could not add this dish."
-        );
-      }
-
-      setMessage(result.message || `${meal.strMeal} added to your menu.`);
-
-      // Reload the saved dishes from Django.
       await loadSavedMeals();
     } catch (err) {
       setError(err.message || "Could not add this dish.");

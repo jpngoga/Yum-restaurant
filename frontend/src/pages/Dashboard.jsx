@@ -13,7 +13,7 @@ import RecentOrders from "../components/dashboard/RecentOrders";
 
 import "./Dashboard.css";
 
-function Dashboard({ onNavigate }) {
+function Dashboard({ onNavigate, currentUser }) {
   const statistics = [
     {
       title: "Total Orders",
@@ -43,7 +43,10 @@ function Dashboard({ onNavigate }) {
 
   return (
     <main className="dashboard-page">
-      <WelcomeBanner onNewOrder={() => onNavigate("Orders")} />
+      <WelcomeBanner
+        currentUser={currentUser}
+        onNewOrder={() => onNavigate("Orders")}
+      />
 
       <section className="dashboard-statistics">
         {statistics.map((stat) => (
