@@ -4,8 +4,7 @@ from rest_framework.authentication import (
     SessionAuthentication,
     TokenAuthentication,
 )
-from rest_framework.permissions import IsAuthenticatedOrReadOnly
-
+from rest_framework.permissions import IsAdminUser
 from .models import KitchenOrder
 from .serializers import KitchenOrderSerializer
 
@@ -18,4 +17,4 @@ class KitchenOrderViewSet(viewsets.ModelViewSet):
         SessionAuthentication,
         BasicAuthentication,
     ]
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsAdminUser]
