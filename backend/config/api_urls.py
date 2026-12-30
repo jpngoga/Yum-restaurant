@@ -33,7 +33,7 @@ router.register("ingredients", IngredientViewSet)
 router.register("stock-movements", StockMovementViewSet)
 router.register("payments", PaymentViewSet)
 router.register("employees", EmployeeViewSet)
-router.register("receipts", ReceiptViewSet)
+router.register("receipts", ReceiptViewSet, basename="receipt")
 
 
 urlpatterns = [

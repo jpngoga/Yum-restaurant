@@ -1,10 +1,35 @@
 from rest_framework import viewsets
-from rest_framework.permissions import IsAuthenticatedOrReadOnly
+from rest_framework.authentication import (
+    BasicAuthentication,
+    SessionAuthentication,
+    TokenAuthentication,
+)
+from rest_framework.permissions import IsAuthenticated
+
 from .models import Receipt
 from .serializers import ReceiptSerializer
 
 
-class ReceiptViewSet(viewsets.ModelViewSet):
-    queryset = Receipt.objects.select_related("order", "payment").all()
+class ReceiptViewSet(viewsets.ReadOnlyModelViewSet):
+    authentication_classes = [
+        TokenAuthentication,
+        SessionAuthentication,
+        BasicAuthentication,
+    ]
+    permission_classes = [IsAuthenticated]
     serializer_class = ReceiptSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+
+    def get_queryset(self):
+        queryset = Receipt.objects.select_related(
+            "order",
+            "payment",
+            "order__customer",
+            "order__customer__user",
+        )
+
+        user = self.request.user
+
+        if user.is_staff or user.is_superuser:
+            return queryset
+
+        return queryset.filter(order__customer__user=user)
